@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="가족 캘린더">
+
+    <link rel="apple-touch-icon" href="https://github.com/haboyo/diary4/blob/main/family4.png?raw=true">
+    <link rel="icon" type="image/png" href="https://github.com/haboyo/diary4/blob/main/family4.png?raw=true">
+
+    <title>가족 캘린더 v2.2.4</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Noto+Sans+KR:wght@300;400;700;900&family=Gaegu:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Noto Sans KR', sans-serif; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: contain; background-color: #f1f5f9; }
+        .dancing-script { font-family: 'Dancing Script', cursive; }
+        .gaegu-font { font-family: 'Gaegu', cursive; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .animate-pop { animation: pop 0.3s cubic-bezier(0.26, 0.53, 0.74, 1.48); }
+        @keyframes pop { 0% { transform: scale(0.9); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+        
+        .firework-animation { animation: firework 0.8s ease-out forwards; position: absolute; pointer-events: none; z-index: 50; }
+        @keyframes firework { 
+            0% { transform: scale(0.5) translateY(0); opacity: 0; } 
+            50% { transform: scale(1.5) translateY(-20px); opacity: 1; } 
+            100% { transform: scale(2) translateY(-40px); opacity: 0; } 
+        }
+
+        .stamp-animation { animation: stamp-in 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+        @keyframes stamp-in {
+            0% { transform: scale(3) rotate(-15deg); opacity: 0; }
+            50% { transform: scale(0.9) rotate(-15deg); opacity: 1; }
+            70% { transform: scale(1.1) rotate(-15deg); }
+            100% { transform: scale(1) rotate(-15deg); opacity: 1; }
+        }
+
+        .accordion-content { max-height: 0; overflow: hidden; transition: max-height 0.4s ease-in-out, opacity 0.3s ease-in-out; opacity: 0; }
+        .accordion-content.open { max-height: 2000px; opacity: 1; margin-top: 1rem; }
+        
+        .sticker-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5rem; }
+        .sticker-item { aspect-ratio: 1; border-radius: 1rem; border: 2px dashed #e2e8f0; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s; position: relative; }
+        .sticker-item.filled { border-style: solid; border-color: #fcd34d; background-color: #fffbeb; transform: scale(1.05); }
+    </style>
+</head>
+<body class="bg-slate-100">
+    <div id="root"></div>
+
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+        import { getFirestore, collection, addDoc, onSnapshot, updateDoc, doc, deleteDoc, setDoc, getDoc, Timestamp, query, orderBy } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyADgx2jDTctbnlsd4Kp5gBevLUztQeofpM", 
+            authDomain: "calendar-42414.firebaseapp.com",
+            projectId: "calendar-42414",
+            storageBucket: "calendar-42414.firebasestorage.app",
+            messagingSenderId: "1039065216042",
+            appId: "1:1039065216042:web:24d822710c14a62f107f53"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        window.db = getFirestore(app);
+        window.auth = getAuth(app);
+        window.appId = 'family-calendar-app';
+        window.fb = { collection, addDoc, onSnapshot, updateDoc, doc, deleteDoc, setDoc, getDoc, Timestamp, query, orderBy, signInAnonymously, onAuthStateChanged };
+    </script>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useRef } = React;
+
+        const LUNAR_INFO = [0x04bd8, 0x04ae0, 0x0a570, 0x054d5, 0x0d260, 0x0d950, 0x16554, 0x056a0, 0x09ad0, 0x055d2, 0x04ae0, 0x0a5b6, 0x0a4d0, 0x0d250, 0x1d255, 0x0b540, 0x0d6a0, 0x0ada2, 0x095b0, 0x14977, 0x04970, 0x0a4b0, 0x0b4b5, 0x06a50, 0x06d40, 0x1ab54, 0x02b60, 0x09570, 0x052f2, 0x04970, 0x06566, 0x0d4a0, 0x0ea50, 0x06e95, 0x05ad0, 0x02b60, 0x186e3, 0x092e0, 0x1c8d7, 0x0c950, 0x0d4a0, 0x1d8a6, 0x0b550, 0x056a0, 0x1a5b4, 0x025d0, 0x092d0, 0x0d2b2, 0x0a950, 0x0b557, 0x06ca0, 0x0b550, 0x15355, 0x04da0, 0x0a5d0, 0x14573, 0x052d0, 0x0a9a8, 0x0e950, 0x06aa0, 0x0aea6, 0x0ab50, 0x04b60, 0x0aae4, 0x0a570, 0x05260, 0x0f263, 0x0d950, 0x05b57, 0x056a0, 0x096d0, 0x04dd5, 0x04ad0, 0x0a4d0, 0x1d0b6, 0x0d250, 0x0d520, 0x0dd45, 0x0b5a0, 0x056d0, 0x055b2, 0x049b0, 0x0a577, 0x0a4b0, 0x0aa50, 0x1b255, 0x06d20, 0x0ada0, 0x14b63, 0x09370, 0x049f8, 0x04970, 0x064b0, 0x068a6, 0x0ea50, 0x06b20, 0x1a6c4, 0x0aae0, 0x0a2e0, 0x0d2e3, 0x0c960, 0x0d557, 0x0d4a0, 0x0da50, 0x05d55, 0x056a0, 0x0a6d0, 0x055d4, 0x052d0, 0x0a9b8, 0x0a950, 0x0b4a0, 0x0b6a6, 0x0ad50, 0x055a0, 0x0aba4, 0x0a5b0, 0x052b0, 0x0b273, 0x06930, 0x07337, 0x06aa0, 0x0ad50, 0x14b55, 0x04b60, 0x0a570, 0x054e4, 0x0d260, 0x0e968, 0x0d520, 0x0da90, 0x16aa6, 0x056a0, 0x0ae90, 0x0a9b4, 0x0abe0, 0x0aae0, 0x0a4f2, 0x0d260, 0x0da95, 0x0d520, 0x0e4a0, 0x0d144, 0x0ab90, 0x09570, 0x14972, 0x04970, 0x064b6, 0x0d4a0, 0x0ea50, 0x06d40, 0x05ad1, 0x02b60, 0x09570, 0x04970];
+        const getLunarYearDays = (y) => { let sum = 348; for (let b = 0x8000; b > 0x8; b >>= 1) sum += (LUNAR_INFO[y - 1900] & b) ? 1 : 0; return sum + getLeapMonthDays(y); };
+        const getLeapMonthDays = (y) => (LUNAR_INFO[y - 1900] & 0xf) ? ((LUNAR_INFO[y - 1900] & 0x10000) ? 30 : 29) : 0;
+        const getMonthDays = (y, m) => (LUNAR_INFO[y - 1900] & (0x10000 >> m)) ? 30 : 29;
+
+        const getLunarDisplay = (year, month, day) => {
+            const solar = new Date(year, month - 1, day);
+            const refDate = new Date(1900, 0, 31);
+            let offset = Math.floor((solar.getTime() - refDate.getTime()) / 86400000);
+            let i, leap = 0, temp = 0;
+            for (i = 1900; i < 2050 && offset > 0; i++) { temp = getLunarYearDays(i); offset -= temp; }
+            if (offset < 0) { offset += temp; i--; }
+            const lunarYear = i;
+            const leapMonth = LUNAR_INFO[lunarYear - 1900] & 0xf;
+            let isLeap = false;
+            for (i = 1; i < 13 && offset > 0; i++) {
+                if (leapMonth > 0 && i === (leapMonth + 1) && !isLeap) { --i; isLeap = true; temp = getLeapMonthDays(lunarYear); }
+                else { temp = getMonthDays(lunarYear, i); }
+                if (isLeap && i === (leapMonth + 1)) isLeap = false;
+                offset -= temp;
+            }
+            if (offset === 0 && leapMonth > 0 && i === leapMonth + 1 && !isLeap) { isLeap = true; --i; }
+            if (offset < 0) { offset += temp; --i; }
+            return { year: i, month: i, day: offset + 1, isLeap };
+        };
+
+        const FIXED_HOLIDAYS = { '01-01': '신정', '03-01': '삼일절', '05-05': '어린이날', '06-06': '현충일', '08-15': '광복절', '10-03': '개천절', '10-09': '한글날', '12-25': '성탄절', '05-15': '부처님오신날' };
+
+        const LUNAR_HOLIDAYS = {
+            '2025-01-28': '설날연휴', '2025-01-29': '설날', '2025-01-30': '설날연휴', '2025-10-05': '추석연휴', '2025-10-06': '추석', '2025-10-07': '추석연휴', '2025-10-08': '대체공휴일',
+            '2026-02-16': '설날연휴', '2026-02-17': '설날', '2026-02-18': '설날연휴', '2026-05-25': '대체공휴일', '2026-09-24': '추석연휴', '2026-09-25': '추석', '2026-09-26': '추석연휴', '2026-09-28': '대체공휴일',
+            '2027-02-06': '설날연휴', '2027-02-07': '설날', '2027-02-08': '설날연휴', '2027-02-09': '대체공휴일', '2027-05-14': '부처님오신날', '2027-09-14': '추석연휴', '2027-09-15': '추석', '2027-09-16': '추석연휴',
+            '2028-01-26': '설날연휴', '2028-01-27': '설날', '2028-01-28': '설날연휴', '2028-10-02': '추석연휴', '2028-10-03': '추석', '2028-10-04': '추석연휴', '2028-10-05': '대체공휴일',
+            '2029-02-12': '설날연휴', '2029-02-13': '설날', '2029-02-14': '설날연휴', '2029-02-15': '대체공휴일', '2029-05-20': '부처님오신날', '2029-05-21': '대체공휴일', '2029-09-21': '추석연휴', '2029-09-22': '추석', '2029-09-23': '추석연휴', '2029-09-24': '대체공휴일',
+            '2030-02-02': '설날연휴', '2030-02-03': '설날', '2030-02-04': '설날연휴', '2030-02-05': '대체공휴일', '2030-05-10': '부처님오신날', '2030-09-11': '추석연휴', '2030-09-12': '추석', '2030-09-13': '추석연휴'
+        };
+
+        const getHoliday = (year, month, day) => {
+            const dateStrFull = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+            if (LUNAR_HOLIDAYS[dateStrFull]) return LUNAR_HOLIDAYS[dateStrFull];
+            const dateStr = `${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+            if (FIXED_HOLIDAYS[dateStr]) return FIXED_HOLIDAYS[dateStr];
+            const solarDate = new Date(year, month - 1, day);
+            const dayOfWeek = solarDate.getDay();
+            const yesterday = new Date(year, month - 1, day - 1);
+            const yStr = `${String(yesterday.getMonth()+1).padStart(2,'0')}-${String(yesterday.getDate()).padStart(2,'0')}`;
+            const yDayOfWeek = yesterday.getDay();
+            if (dayOfWeek === 1 && yDayOfWeek === 0 && ['03-01', '05-05', '08-15', '10-03', '10-09'].includes(yStr)) return '대체공휴일';
+            return null;
+        };
+
+        const LucideIcon = ({ name, size = 20, className = "", onClick }) => {
+            const iconRef = useRef(null);
+            useEffect(() => {
+                if (window.lucide && iconRef.current) {
+                    iconRef.current.innerHTML = '';
+                    const iconElement = document.createElement('i');
+                    iconElement.setAttribute('data-lucide', name);
+                    iconElement.style.width = `${size}px`; iconElement.style.height = `${size}px`;
+                    if (className) iconElement.className = className;
+                    iconRef.current.appendChild(iconElement);
+                    window.lucide.createIcons({ node: iconRef.current });
+                }
+            }, [name, size, className]);
+            return <span ref={iconRef} onClick={onClick} className={`inline-flex items-center justify-center ${className}`} />;
+        };
+
+        const CharacterAvatar = ({ type }) => {
+            const paths = {
+                dad: <path d="M12 2C8.68629 2 6 4.68629 6 8C6 11.3137 8.68629 14 12 14C15.3137 14 18 11.3137 18 8C18 4.68629 15.3137 2 12 2ZM8 8C8 5.79086 9.79086 4 12 4C14.2091 4 16 5.79086 16 8C16 10.2091 14.2091 12 12 12C9.79086 12 8 10.2091 8 8ZM12 16C7.58172 16 4 19.5817 4 24H20C20 19.5817 16.4183 16 12 16ZM6.1687 22C6.73038 20.2505 8.36873 19 10.2929 18.5C10.8403 18.8188 11.4116 19 12 19C12.5884 19 13.1597 18.8188 13.7071 18.5C15.6313 19 17.2696 20.2505 17.8313 22H6.1687Z" />,
+                mom: <path d="M12 2C8.68629 2 6 4.68629 6 8C6 9.85602 6.84595 11.5147 8.17383 12.6152C8.06152 13.0488 8 13.5137 8 14C8 14.8105 8.16992 15.5801 8.47461 16.2754C5.81152 17.6562 4 20.6133 4 24H20C20 20.6133 18.1885 17.6562 15.5254 16.2754C15.8301 15.5801 16 14.8105 16 14C16 13.5137 15.9385 13.0488 15.8262 12.6152C17.1541 11.5147 18 9.85602 18 8C18 4.68629 15.3137 2 12 2ZM8 8C8 5.79086 9.79086 4 12 4C14.2091 4 16 5.79086 16 8C16 10.2091 14.2091 12 12 12C9.79086 12 8 10.2091 8 8Z" />,
+                daughter: <path d="M12 4C9.79086 4 8 5.79086 8 8C8 9.42188 8.73828 10.668 9.84766 11.3828C9.32422 11.8398 9 12.5078 9 13.25C9 14.4922 10.0078 15.5 11.25 15.5C11.5 15.5 11.7383 15.457 11.9609 15.3789C12.3359 15.6211 12.7852 15.75 13.25 15.75C14.4922 15.75 15.5 14.7422 15.5 13.5C15.5 13.0312 15.3555 12.6016 15.1094 12.2422C16.8438 11.2188 18 9.24609 18 7C18 3.13401 14.866 0 11 0C8.16797 0 5.72266 1.68359 4.60938 4.10938C4.22656 3.73047 3.70312 3.5 3.125 3.5C1.95312 3.5 1 4.45312 1 5.625C1 6.30078 1.31641 6.89844 1.8125 7.28516C1.3125 7.74609 1 8.40625 1 9.125C1 10.2969 1.95312 11.25 3.125 11.25C3.38281 11.25 3.625 11.2031 3.85156 11.1172C4.5 13.9102 7.01172 16 10 16C5.58172 16 2 19.5817 2 24H22C22 19.5817 18.4183 16 14 16C14 15.9375 13.9961 15.875 13.9883 15.8125C15.7773 15.3516 17.125 13.7344 17.125 11.8125" />
+            };
+            return <svg viewBox="0 0 24 24" className="w-10 h-10 fill-slate-900" xmlns="http://www.w3.org/2000/svg">{paths[type] || paths.dad}</svg>;
+        };
+
+        const USERS = [
+            { id: 'dad', name: '아빠', charType: 'dad', color: 'bg-blue-500', subColor: 'bg-blue-50', textColor: 'text-blue-600' },
+            { id: 'mom', name: '엄마', charType: 'mom', color: 'bg-emerald-500', subColor: 'bg-emerald-50', textColor: 'text-emerald-600' },
+            { id: 'daughter1', name: '지윤', charType: 'daughter', color: 'bg-purple-500', subColor: 'bg-purple-50', textColor: 'text-purple-600' },
+            { id: 'daughter2', name: '나윤', charType: 'daughter', color: 'bg-amber-500', subColor: 'bg-amber-50', textColor: 'text-amber-600' }
+        ];
+
+        const EVENT_TAGS = [
+            { id: 'birthday', label: '생일', icon: '🎂', color: 'bg-rose-400' },
+            { id: 'family', label: '가족모임', icon: '🏠', color: 'bg-indigo-400' },
+            { id: 'appointment', label: '약속', icon: '🤝', color: 'bg-emerald-400' },
+            { id: 'dinner', label: '회식', icon: '🍖', color: 'bg-amber-400' },
+            { id: 'travel', label: '여행', icon: '✈️', color: 'bg-blue-400' },
+            { id: 'none', label: '기타', icon: '📌', color: 'bg-slate-400' }
+        ];
+
+        const getKSTDateString = (date = new Date()) => {
+            const kstDate = new Date(date.toLocaleString("en-US", {timeZone: "Asia/Seoul"}));
+            return `${kstDate.getFullYear()}-${String(kstDate.getMonth() + 1).padStart(2, '0')}-${String(kstDate.getDate()).padStart(2, '0')}`;
+        };
+
+        const App = () => {
+            const [user, setUser] = useState(null);
+            const [activeTab, setActiveTab] = useState('calendar');
+            const [selectedUserMode, setSelectedUserMode] = useState(null); 
+            const [currentDate, setCurrentDate] = useState(new Date());
+            const [selectedDate, setSelectedDate] = useState(getKSTDateString()); 
+            const [events, setEvents] = useState([]);
+            const [todos, setTodos] = useState([]);
+            const [stamps, setStamps] = useState({});
+            const [selectedStampChild, setSelectedStampChild] = useState(null);
+            const [isEventModalOpen, setIsEventModalOpen] = useState(false);
+            const [newTodoText, setNewTodoText] = useState('');
+            const [fireworkIndex, setFireworkIndex] = useState(null); 
+            const [passwordModal, setPasswordModal] = useState({ isOpen: false, type: '', data: null });
+            const [inputPassword, setInputPassword] = useState('');
+            const [passwordError, setPasswordError] = useState(false);
+            const [isWeeklyExpanded, setIsWeeklyExpanded] = useState(false);
+            const [isMonthlyView, setIsMonthlyView] = useState(false);
+            const [isAllEventsExpanded, setIsAllEventsExpanded] = useState(false);
+            const [showTodoStamp, setShowTodoStamp] = useState(false);
+
+            useEffect(() => {
+                const initAuth = async () => { if (!window.auth || !window.fb) return; await window.fb.signInAnonymously(window.auth); };
+                initAuth();
+                const unsubscribe = window.fb.onAuthStateChanged(window.auth, setUser);
+                return () => unsubscribe();
+            }, []);
+
+            useEffect(() => {
+                if (!user || !window.db) return;
+                const eventsRef = window.fb.collection(window.db, 'artifacts', window.appId, 'public', 'data', 'events');
+                const todosRef = window.fb.collection(window.db, 'artifacts', window.appId, 'public', 'data', 'todos');
+                const stampsRef = window.fb.collection(window.db, 'artifacts', window.appId, 'public', 'data', 'stamps');
+                const unsubEvents = window.fb.onSnapshot(eventsRef, s => setEvents(s.docs.map(d => ({ id: d.id, ...d.data() }))));
+                const unsubTodos = window.fb.onSnapshot(todosRef, s => setTodos(s.docs.map(d => ({ id: d.id, ...d.data() }))));
+                const unsubStamps = window.fb.onSnapshot(stampsRef, s => { const data = {}; s.docs.forEach(d => { data[d.id] = d.data(); }); setStamps(data); });
+                return () => { unsubEvents(); unsubTodos(); unsubStamps(); };
+            }, [user]);
+
+            const initiateStampToggle = (index) => {
+                if (!user || !selectedStampChild) return;
+                setPasswordModal({ isOpen: true, type: 'stamp', data: index });
+                setInputPassword('');
+                setPasswordError(false);
+            };
+
+            const confirmPassword = async () => {
+                if (inputPassword === '0607') {
+                    if (passwordModal.type === 'stamp') {
+                        const index = passwordModal.data;
+                        const childId = selectedStampChild.id;
+                        const currentStamps = stamps[childId]?.list || [];
+                        let newList = [...currentStamps];
+                        if (newList.includes(index)) { newList = newList.filter(i => i !== index); }
+                        else { newList.push(index); setFireworkIndex(index); setTimeout(() => setFireworkIndex(null), 1000); }
+                        await window.fb.setDoc(window.fb.doc(window.db, 'artifacts', window.appId, 'public', 'data', 'stamps', childId), { list: newList, updatedAt: window.fb.Timestamp.now() });
+                    } else if (passwordModal.type === 'delete') {
+                        const target = passwordModal.data;
+                        await window.fb.deleteDoc(window.fb.doc(window.db, 'artifacts', window.appId, 'public', 'data', target.type === 'event' ? 'events' : 'todos', target.id));
+                    }
+                    closePasswordModal();
+                } else { setPasswordError(true); setTimeout(() => setPasswordError(false), 2000); }
+            };
+
+            const closePasswordModal = () => { setPasswordModal({ isOpen: false, type: '', data: null }); setInputPassword(''); setPasswordError(false); };
+
+            const handleAddTodo = async (assigneeId) => {
+                if (!newTodoText || !user) return;
+                await window.fb.addDoc(window.fb.collection(window.db, 'artifacts', window.appId, 'public', 'data', 'todos'), { text: newTodoText, assignee: assigneeId, completed: false, createdAt: window.fb.Timestamp.now(), userId: user.uid, date: selectedDate });
+                setNewTodoText('');
+            };
+
+            const handleToggleTodo = async (todoId, currentState) => {
+                if (!currentState) { setShowTodoStamp(true); setTimeout(() => setShowTodoStamp(false), 1500); }
+                await window.fb.updateDoc(window.fb.doc(window.db, 'artifacts', window.appId, 'public', 'data', 'todos', todoId), { completed: !currentState });
+            };
+
+            const initiateDelete = (type, id) => { setPasswordModal({ isOpen: true, type: 'delete', data: { type, id } }); };
+
+            const changeWeek = (offset) => {
+                const newDate = new Date(selectedDate);
+                newDate.setDate(newDate.getDate() + (offset * 7));
+                setSelectedDate(getKSTDateString(newDate));
+                setCurrentDate(new Date(newDate.getFullYear(), newDate.getMonth(), 1));
+            };
+
+            const filteredMonthlyEvents = useMemo(() => {
+                const year = currentDate.getFullYear();
+                const month = currentDate.getMonth() + 1;
+                const prefix = `${year}-${String(month).padStart(2, '0')}`;
+                return events.filter(e => e.startDate.startsWith(prefix) || e.endDate.startsWith(prefix)).sort((a, b) => a.startDate.localeCompare(b.startDate));
+            }, [events, currentDate]);
+
+            const weeklyAllTodos = useMemo(() => {
+                if (!selectedUserMode) return [];
+                const selDate = new Date(selectedDate);
+                const sun = new Date(selDate); sun.setDate(selDate.getDate() - selDate.getDay());
+                const weekDates = Array.from({length: 7}, (_, i) => { const d = new Date(sun); d.setDate(sun.getDate() + i); return getKSTDateString(d); });
+                return todos.filter(t => t.assignee === selectedUserMode.id && weekDates.includes(t.date)).sort((a, b) => a.date.localeCompare(b.date));
+            }, [todos, selectedDate, selectedUserMode]);
+
+            const renderCalendar = () => {
+                const y = currentDate.getFullYear(); const m = currentDate.getMonth();
+                const daysInMonth = new Date(y, m + 1, 0).getDate();
+                const firstDay = new Date(y, m, 1).getDay();
+                const cells = [];
+                for (let i = 0; i < firstDay; i++) cells.push(<div key={`e-${i}`} className="h-14 bg-white/10"></div>);
+                for (let d = 1; d <= daysInMonth; d++) {
+                    const dateStr = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                    const holiday = getHoliday(y, m + 1, d);
+                    const dayOfWeek = new Date(y, m, d).getDay();
+                    const isToday = getKSTDateString() === dateStr;
+                    const isSelected = selectedDate === dateStr;
+                    const dayEvents = events.filter(e => dateStr >= e.startDate && dateStr <= e.endDate);
+                    let dateColor = 'text-slate-700';
+                    if (holiday || dayOfWeek === 0) dateColor = 'text-rose-500';
+                    else if (dayOfWeek === 6) dateColor = 'text-blue-500';
+                    const lunarInfo = getLunarDisplay(y, m+1, d);
+                    const lunarStr = `${lunarInfo.month}.${lunarInfo.day}${lunarInfo.isLeap?'(윤)':''}`;
+                    cells.push(
+                        <div key={d} onClick={() => setSelectedDate(dateStr)} className={`h-14 p-0.5 relative cursor-pointer rounded-xl flex flex-col items-center justify-start transition-all ${isSelected ? 'bg-indigo-600 text-white shadow-lg z-10 scale-105' : isToday ? 'bg-indigo-50 border border-indigo-100' : 'bg-white hover:bg-slate-50'}`}>
+                            <div className="flex justify-center items-start w-full px-1 relative"><span className={`text-sm font-black ${isSelected ? 'text-white' : dateColor}`}>{d}</span></div>
+                            <span className={`text-[7px] font-medium leading-none ${isSelected ? 'text-white/70' : 'text-slate-400'}`}>{lunarStr}</span>
+                            {holiday && <span className={`text-[6px] font-bold px-1 rounded-sm leading-tight whitespace-nowrap mt-0.5 ${isSelected ? 'bg-white/30 text-white' : 'bg-rose-50 text-rose-500'}`}>{holiday}</span>}
+                            <div className="flex flex-wrap gap-0.5 mt-auto pb-1 px-1 w-full justify-center">
+                                {dayEvents.slice(0, 3).map((e, idx) => {
+                                    const tag = EVENT_TAGS.find(t => t.id === e.tag) || EVENT_TAGS.find(t => t.id === 'none');
+                                    return (
+                                        <div key={idx} className={`h-0.5 w-3 rounded-full ${isSelected ? 'bg-white/80' : tag.color}`}></div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    );
+                }
+                return cells;
+            };
+
+            const renderWeeklyCalendar = () => {
+                const selDateObj = new Date(selectedDate);
+                const sunday = new Date(selDateObj);
+                sunday.setDate(selDateObj.getDate() - selDateObj.getDay());
+                const cells = [];
+                for (let i = 0; i < 7; i++) {
+                    const d = new Date(sunday); d.setDate(sunday.getDate() + i);
+                    const dateStr = getKSTDateString(d);
+                    const isSelected = selectedDate === dateStr;
+                    const dayOfWeek = d.getDay(); const dayNum = d.getDate();
+                    const holiday = getHoliday(d.getFullYear(), d.getMonth() + 1, dayNum);
+                    let dateColor = 'text-slate-700';
+                    if (holiday || dayOfWeek === 0) dateColor = 'text-rose-500';
+                    else if (dayOfWeek === 6) dateColor = 'text-blue-500';
+                    const dayTodos = todos.filter(t => t.date === dateStr && t.assignee === selectedUserMode.id);
+                    const isAllDone = dayTodos.length > 0 && dayTodos.every(t => t.completed);
+                    cells.push(
+                        <div key={i} onClick={() => setSelectedDate(dateStr)} className={`flex-1 py-3 flex flex-col items-center gap-1 cursor-pointer transition-all rounded-2xl ${isSelected ? selectedUserMode.color + ' text-white shadow-lg scale-105 z-10' : 'hover:bg-slate-50'}`}>
+                            <span className={`text-[10px] font-black uppercase ${isSelected ? 'text-white/70' : 'text-slate-400'}`}>{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][dayOfWeek]}</span>
+                            <span className={`text-xl font-black ${isSelected ? 'text-white' : dateColor}`}>{dayNum}</span>
+                            <div className="h-4 flex flex-col items-center justify-center">
+                                {isAllDone ? (<div className={`p-0.5 rounded-full ${isSelected ? 'bg-white text-indigo-600' : 'bg-emerald-500 text-white animate-pop'}`}><LucideIcon name="check" size={12} /></div>) : dayTodos.length > 0 ? (<div className={`w-3 h-0.5 rounded-full ${isSelected ? 'bg-white/50' : 'bg-amber-400'}`}></div>) : null}
+                            </div>
+                        </div>
+                    );
+                }
+                return cells;
+            };
+
+            const selectedDayEvents = useMemo(() => events.filter(e => selectedDate >= e.startDate && selectedDate <= e.endDate).sort((a, b) => a.startDate.localeCompare(b.startDate)), [events, selectedDate]);
+
+            if (!user) return <div className="flex h-screen items-center justify-center"><div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div></div>;
+
+            return (
+                <div className="flex flex-col h-screen max-w-lg mx-auto bg-slate-100 overflow-y-auto no-scrollbar shadow-xl relative">
+                    {/* Popups & Modals */}
+                    {showTodoStamp && (
+                        <div className="fixed inset-0 z-[200] flex items-center justify-center pointer-events-none">
+                            <div className="bg-white/90 p-6 rounded-full border-8 border-rose-500 shadow-2xl stamp-animation flex flex-col items-center justify-center w-64 h-64 rotate-[-12deg]">
+                                <LucideIcon name="flower" size={60} className="text-rose-500 mb-2" />
+                                <div className="text-3xl font-black text-rose-500 gaegu-font text-center leading-tight">참<br/>잘했어요!</div>
+                                <div className="mt-2 flex gap-1"><LucideIcon name="star" size={20} className="text-amber-400 fill-amber-400" /><LucideIcon name="star" size={20} className="text-amber-400 fill-amber-400" /><LucideIcon name="star" size={20} className="text-amber-400 fill-amber-400" /></div>
+                            </div>
+                        </div>
+                    )}
+
+                    {passwordModal.isOpen && (
+                        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[200] flex items-center justify-center p-6 animate-in fade-in duration-200">
+                            <div className="bg-white rounded-[2rem] p-8 w-full max-w-xs shadow-2xl space-y-6">
+                                <div className="text-center">
+                                    <div className="w-16 h-16 bg-rose-50 rounded-2xl flex items-center justify-center mx-auto mb-4"><LucideIcon name="lock-keyhole" size={32} className="text-rose-500" /></div>
+                                    <h4 className="text-xl font-black text-slate-800">{passwordModal.type === 'stamp' ? '스탬프 확인' : '항목 삭제'}</h4>
+                                    <p className="text-[10px] text-slate-400 mt-1 font-bold">비밀번호를 입력해주세요.</p>
+                                </div>
+                                <div className="space-y-2">
+                                    <input type="password" inputMode="numeric" pattern="[0-9]*" autoFocus value={inputPassword} onChange={(e) => setInputPassword(e.target.value)} onKeyPress={(e) => e.key === 'Enter' && confirmPassword()} placeholder="Password" className={`w-full p-4 bg-slate-50 rounded-2xl text-center font-black outline-none border-2 transition-all text-lg tracking-widest ${passwordError ? 'border-rose-500 bg-rose-50 text-rose-500' : 'border-slate-100 focus:border-indigo-500'}`} />
+                                    {passwordError && <p className="text-center text-[10px] text-rose-500 font-bold animate-pulse">암호가 일치하지 않습니다.</p>}
+                                </div>
+                                <div className="flex gap-3 pt-2">
+                                    <button onClick={closePasswordModal} className="flex-1 py-4 bg-slate-100 text-slate-500 rounded-2xl font-black text-sm active:scale-95 transition-transform">취소</button>
+                                    <button onClick={confirmPassword} className="flex-1 py-4 bg-indigo-600 text-white rounded-2xl font-black text-sm shadow-lg shadow-indigo-200 active:scale-95 transition-transform">확인</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    <header className="px-6 py-5 flex justify-between items-center bg-white border-b border-slate-200 sticky top-0 z-50">
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center text-indigo-500 shadow-inner">
+                                <LucideIcon name={selectedUserMode || (activeTab === 'stamp' && selectedStampChild) ? "arrow-left" : "calendar-heart"} onClick={() => { if(selectedUserMode) { setSelectedUserMode(null); setIsMonthlyView(false); } else if(activeTab === 'stamp' && selectedStampChild) { setSelectedStampChild(null); } }} className={(selectedUserMode || (activeTab === 'stamp' && selectedStampChild)) ? "cursor-pointer" : ""} />
+                            </div>
+                            <div>
+                                <h1 className="text-2xl font-bold dancing-script text-slate-800">{selectedUserMode ? selectedUserMode.name : (activeTab === 'stamp' && selectedStampChild) ? selectedStampChild.name : "Family Diary"}</h1>
+                                <p className="text-[9px] font-black text-slate-300 tracking-widest uppercase">Love & Happy</p>
+                            </div>
+                        </div>
+                        {!selectedUserMode && <LucideIcon name="bell" size={20} className="text-slate-300" />}
+                    </header>
+
+                    <main className="flex-1 pb-32 p-5 space-y-6">
+                        {selectedUserMode ? (
+                            <div className="space-y-6 animate-pop">
+                                <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-200">
+                                    <div className="flex justify-between items-center mb-4">
+                                        <div className="flex items-center gap-2">
+                                            <button onClick={() => isMonthlyView ? setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1)) : changeWeek(-1)} className="p-1 text-slate-400"><LucideIcon name="chevron-left" size={18}/></button>
+                                            <h3 onClick={() => setIsMonthlyView(!isMonthlyView)} className="font-black text-lg text-slate-800 cursor-pointer flex items-center gap-1">
+                                                {isMonthlyView ? `${currentDate.getMonth() + 1}월 전체` : `${new Date(selectedDate).getMonth() + 1}월 주간`}
+                                                <LucideIcon name="refresh-cw" size={14} className="text-slate-300" />
+                                            </h3>
+                                            <button onClick={() => isMonthlyView ? setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1)) : changeWeek(1)} className="p-1 text-slate-400"><LucideIcon name="chevron-right" size={18}/></button>
+                                        </div>
+                                        <button onClick={() => { setSelectedDate(getKSTDateString()); setCurrentDate(new Date()); }} className="text-[12px] font-black text-indigo-500 bg-indigo-50 px-4 py-1.5 rounded-full">TODAY</button>
+                                    </div>
+                                    <div className="bg-slate-50/50 p-3 rounded-2xl">
+                                        {isMonthlyView ? (
+                                            <div className="grid grid-cols-7 gap-1 animate-pop">
+                                                {['일','월','화','수','목','금','토'].map((d, i) => (<span key={d} className={`text-center text-[11px] font-black mb-1 ${i === 0 ? 'text-rose-400' : i === 6 ? 'text-blue-400' : 'text-slate-400'}`}>{d}</span>))}
+                                                {(() => {
+                                                    const y = currentDate.getFullYear(); const m = currentDate.getMonth();
+                                                    const daysInM = new Date(y, m + 1, 0).getDate(); const firstD = new Date(y, m, 1).getDay();
+                                                    const mini = [];
+                                                    for (let i = 0; i < firstD; i++) mini.push(<div key={`m-${i}`} className="h-12"></div>);
+                                                    for (let d = 1; d <= daysInM; d++) {
+                                                        const dStr = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                                                        const isSel = selectedDate === dStr;
+                                                        const holiday = getHoliday(y, m + 1, d);
+                                                        mini.push(<div key={d} onClick={() => setSelectedDate(dStr)} className={`h-12 rounded-xl flex flex-col items-center justify-center cursor-pointer transition-all ${isSel ? selectedUserMode.color + ' text-white shadow-md scale-110 z-10' : 'hover:bg-white'}`}><span className={`text-[15px] font-black ${!isSel && holiday ? 'text-rose-400' : ''}`}>{d}</span></div>);
+                                                    }
+                                                    return mini;
+                                                })()}
+                                            </div>
+                                        ) : (
+                                            <div className="flex gap-1 animate-pop">{renderWeeklyCalendar()}</div>
+                                        )}
+                                    </div>
+                                </div>
+                                
+                                <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-200 space-y-4">
+                                    <div className="flex items-center justify-between"><h3 className="font-black text-xl text-slate-800">{selectedUserMode.name}의 할 일</h3></div>
+                                    <div className="flex flex-row items-center gap-2 w-full overflow-hidden">
+                                        <input value={newTodoText} onChange={(e) => setNewTodoText(e.target.value)} onKeyPress={(e) => e.key === 'Enter' && handleAddTodo(selectedUserMode.id)} placeholder="무엇을 할까요?" className="flex-1 min-w-0 bg-slate-50 p-4 rounded-2xl text-base font-bold outline-none border border-transparent focus:border-slate-200" />
+                                        <button onClick={() => handleAddTodo(selectedUserMode.id)} className={`${selectedUserMode.color} text-white w-14 h-14 shrink-0 rounded-2xl flex items-center justify-center shadow-lg active:scale-95`}><LucideIcon name="plus" size={24} /></button>
+                                    </div>
+                                    <div className="space-y-3 mt-4">
+                                        {todos.filter(t => t.assignee === selectedUserMode.id && t.date === selectedDate).map(t => (
+                                            <div key={t.id} className="flex items-center justify-between p-5 bg-slate-50 rounded-2xl border border-transparent hover:border-slate-200 animate-pop">
+                                                <div className="flex items-center gap-4">
+                                                    <button onClick={() => handleToggleTodo(t.id, t.completed)} className={`w-7 h-7 rounded-lg border-2 flex items-center justify-center transition-all ${t.completed ? selectedUserMode.color + ' border-transparent' : 'border-slate-300'}`}>{t.completed && <LucideIcon name="check" size={16} className="text-white" />}</button>
+                                                    <span className={`font-bold text-[16px] ${t.completed ? 'text-slate-300 line-through' : 'text-slate-700'}`}>{t.text}</span>
+                                                </div>
+                                                <button onClick={() => initiateDelete('todo', t.id)} className="text-slate-300 hover:text-rose-400"><LucideIcon name="trash-2" size={18} /></button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-200">
+                                    <button onClick={() => setIsWeeklyExpanded(!isWeeklyExpanded)} className="w-full flex justify-between items-center py-1">
+                                        <h3 className="font-black text-base text-slate-700 flex items-center gap-2"><div className={`w-1 h-5 ${selectedUserMode.color} rounded-full`}></div>이번 주 전체 할 일 ({weeklyAllTodos.length})</h3>
+                                        <LucideIcon name={isWeeklyExpanded ? "chevron-up" : "chevron-down"} size={20} className="text-slate-400" />
+                                    </button>
+                                    <div className={`accordion-content ${isWeeklyExpanded ? 'open' : ''}`}>
+                                        <div className="space-y-2">
+                                            {weeklyAllTodos.map(t => (
+                                                <div key={t.id} className="p-4 bg-slate-50 rounded-2xl flex items-center justify-between">
+                                                    <div className="flex items-center gap-3 overflow-hidden">
+                                                        <span className="text-[12px] font-black text-indigo-400 shrink-0">{t.date.split('-').slice(1).join('/')}</span>
+                                                        <span className={`text-[15px] font-bold truncate ${t.completed ? 'text-slate-300 line-through' : 'text-slate-600'}`}>{t.text}</span>
+                                                    </div>
+                                                    {t.completed && <LucideIcon name="check-circle-2" size={16} className="text-emerald-500 shrink-0" />}
+                                                </div>
+                                            ))}
+                                            {weeklyAllTodos.length === 0 && <p className="text-center py-8 text-sm text-slate-300 font-bold">이번 주 일정이 없습니다.</p>}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        ) : activeTab === 'calendar' ? (
+                            <div className="space-y-6 animate-pop">
+                                <div className="bg-white rounded-3xl p-4 shadow-sm border border-slate-200">
+                                    <div className="flex items-center justify-between px-2 py-3 mb-2">
+                                        <div className="flex items-baseline gap-2"><span className="text-2xl font-black text-slate-800 tracking-tight">{currentDate.getFullYear()}.{currentDate.getMonth() + 1}</span></div>
+                                        <div className="flex items-center bg-slate-50 rounded-xl border border-slate-100">
+                                            <button onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1))} className="p-2 text-slate-400 hover:text-indigo-500"><LucideIcon name="chevron-left" size={16}/></button>
+                                            <button onClick={() => { setSelectedDate(getKSTDateString()); setCurrentDate(new Date()); }} className="px-2 text-[10px] font-black text-slate-500 hover:text-indigo-500 border-x border-slate-200/50 h-full py-2">오늘</button>
+                                            <button onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))} className="p-2 text-slate-400 hover:text-indigo-500"><LucideIcon name="chevron-right" size={16}/></button>
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-7 text-center py-2 mb-1 bg-slate-50/50 rounded-2xl">{['일','월','화','수','목','금','토'].map((d, i) => (<span key={d} className={`text-center text-[11px] font-black ${i === 0 ? 'text-rose-400' : i === 6 ? 'text-blue-400' : 'text-slate-400'}`}>{d}</span>))}</div>
+                                    <div className="grid grid-cols-7 gap-1">{renderCalendar()}</div>
+                                </div>
+                                <div className="space-y-3">
+                                    <h3 className="font-black text-sm text-slate-700 px-1 flex items-center gap-2"><div className="w-1 h-4 bg-indigo-500 rounded-full"></div>{selectedDate} 일정</h3>
+                                    <div className="space-y-2">
+                                        {selectedDayEvents.map(e => {
+                                            const tag = EVENT_TAGS.find(t => t.id === e.tag) || EVENT_TAGS.find(t => t.id === 'none');
+                                            return (<div key={e.id} className="bg-white p-4 rounded-3xl border border-slate-200 flex items-center justify-between shadow-sm animate-pop group hover:border-indigo-200"><div className="flex items-center gap-4"><div className={`w-10 h-10 rounded-2xl ${tag.color} flex items-center justify-center text-xl shadow-sm`}>{tag.icon}</div><div><p className="font-black text-[15px] text-slate-800">{e.title}</p><p className="text-[10px] font-bold text-slate-400">{e.startDate} ~ {e.endDate}</p></div></div><button onClick={() => initiateDelete('event', e.id)} className="text-slate-200 hover:text-rose-400 p-2"><LucideIcon name="trash-2" size={16}/></button></div>);
+                                        })}
+                                        {selectedDayEvents.length === 0 && <div className="bg-white/50 border-2 border-dashed border-slate-200 p-8 rounded-[2.5rem] text-center"><p className="text-xs font-bold text-slate-300">오늘은 조용한 하루네요 :)</p></div>}
+                                    </div>
+                                </div>
+                                <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-200">
+                                    <button onClick={() => setIsAllEventsExpanded(!isAllEventsExpanded)} className="w-full flex justify-between items-center py-1">
+                                        <h3 className="font-black text-sm text-slate-700 flex items-center gap-2"><div className="w-1 h-4 bg-slate-300 rounded-full"></div>{currentDate.getMonth() + 1}월 전체 일정 ({filteredMonthlyEvents.length})</h3>
+                                        <LucideIcon name={isAllEventsExpanded ? "chevron-up" : "chevron-down"} size={18} className="text-slate-400" />
+                                    </button>
+                                    <div className={`accordion-content ${isAllEventsExpanded ? 'open' : ''}`}>
+                                        <div className="space-y-2">
+                                            {filteredMonthlyEvents.map(e => {
+                                                const tag = EVENT_TAGS.find(t => t.id === e.tag) || EVENT_TAGS.find(t => t.id === 'none');
+                                                return (
+                                                    <div key={e.id} className="p-4 bg-slate-50 rounded-2xl flex items-center gap-4">
+                                                        <div className={`w-8 h-8 rounded-xl ${tag.color} flex items-center justify-center text-sm shrink-0`}>{tag.icon}</div>
+                                                        <div className="flex-1 overflow-hidden"><p className="font-black text-[14px] text-slate-700 truncate">{e.title}</p><p className="text-[10px] font-bold text-slate-400">{e.startDate.split('-').slice(1).join('/')} ~ {e.endDate.split('-').slice(1).join('/')}</p></div>
+                                                    </div>
+                                                );
+                                            })}
+                                            {filteredMonthlyEvents.length === 0 && <p className="text-center py-8 text-sm text-slate-300 font-bold">이번 달 전체 일정이 없습니다.</p>}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        ) : activeTab === 'stamp' ? (
+                            <div className="space-y-6 animate-pop">
+                                {!selectedStampChild ? (
+                                    <div className="space-y-6">
+                                        <div className="px-1"><h2 className="text-2xl font-black text-slate-800">Stamp Dashboard</h2><p className="text-[11px] font-bold text-slate-400 mt-1 uppercase tracking-wider">누구의 칭찬 스탬프를 확인할까요?</p></div>
+                                        <div className="grid grid-cols-1 gap-4">
+                                            {[USERS[2], USERS[3]].map(child => {
+                                                const count = (stamps[child.id]?.list || []).length;
+                                                return (<button key={child.id} onClick={() => setSelectedStampChild(child)} className="bg-white p-6 rounded-[2.5rem] border border-slate-200 shadow-sm flex items-center gap-6 active:scale-[0.98] transition-all group hover:border-amber-300"><div className={`w-20 h-20 rounded-3xl bg-white flex items-center justify-center shadow-lg border-2 ${child.color.replace('bg-', 'border-')} p-2`}><CharacterAvatar type={child.charType} /></div><div className="flex-1 text-left"><h4 className="font-black text-xl text-slate-800 leading-tight mb-1">{child.name}</h4><div className="flex items-center gap-2"><div className="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden"><div className={`${child.color} h-full transition-all duration-1000`} style={{ width: `${(count/50)*100}%` }}></div></div><span className="text-xs font-black text-amber-500 whitespace-nowrap">{count} / 50</span></div></div><LucideIcon name="chevron-right" size={24} className="text-slate-300" /></button>);
+                                            })}
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-200 space-y-6 animate-pop">
+                                        <div className="flex justify-between items-center"><div><h2 className="text-xl font-black text-slate-800">{selectedStampChild.name}의 칭찬 스탬프</h2><p className="text-[10px] font-bold text-slate-400 mt-1 uppercase tracking-widest">Great Job Stamps</p></div><button onClick={() => setSelectedStampChild(null)} className="text-[10px] font-black text-slate-400 bg-slate-100 px-3 py-1 rounded-full">닫기</button></div>
+                                        <div className="relative bg-amber-50 rounded-[2.5rem] p-6 border-4 border-white shadow-inner">
+                                            <div className="mb-6 flex justify-between items-end"><span className="text-2xl font-black text-amber-600 dancing-script">50 Stamps</span><div className="text-right"><span className="text-xs font-black text-amber-500">Collected:</span><span className="text-2xl font-black text-amber-600 ml-2">{(stamps[selectedStampChild.id]?.list || []).length}</span><span className="text-sm font-black text-amber-400">/50</span></div></div>
+                                            <div className="sticker-grid">
+                                                {Array.from({ length: 50 }).map((_, i) => {
+                                                    const isFilled = (stamps[selectedStampChild.id]?.list || []).includes(i);
+                                                    return (<div key={i} onClick={() => initiateStampToggle(i)} className={`sticker-item ${isFilled ? 'filled' : 'bg-white/40'}`}>{isFilled ? <div className="text-xl animate-pop">😊</div> : <span className="text-[8px] font-black text-slate-200">{i + 1}</span>}{fireworkIndex === i && <div className="firework-animation text-2xl">🎆✨</div>}</div>);
+                                                })}
+                                            </div>
+                                            <div className="mt-8 p-4 bg-white/60 rounded-2xl border border-white text-center"><p className="text-[11px] font-black text-amber-700">스티커를 모두 채우면 약속한 선물을 줘요! 🎁</p></div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        ) : (
+                            <div className="space-y-6 animate-pop">
+                                <div className="px-1"><h2 className="text-2xl font-black text-slate-800">Family Members</h2><p className="text-[11px] font-bold text-slate-400 mt-1 uppercase tracking-wider">누구의 공간으로 들어갈까요?</p></div>
+                                <div className="grid grid-cols-2 gap-4">
+                                    {USERS.map(u => (
+                                        <button key={u.id} onClick={() => { setSelectedUserMode(u); setIsWeeklyExpanded(false); setIsMonthlyView(false); }} className="bg-white p-6 rounded-[2.5rem] border border-slate-200 shadow-sm flex flex-col items-center gap-4 active:scale-95 transition-all group hover:border-indigo-300"><div className={`w-16 h-16 rounded-3xl bg-white flex items-center justify-center shadow-lg border-2 ${u.color.replace('bg-', 'border-')} p-2`}><CharacterAvatar type={u.charType} /></div><div className="text-center"><h4 className="font-black text-lg text-slate-800 leading-tight">{u.name}</h4><span className="text-[9px] font-black text-slate-300 uppercase tracking-widest">Entry</span></div></button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </main>
+
+                    {!selectedUserMode && (
+                        <nav className="fixed bottom-6 left-1/2 -translate-x-1/2 w-[340px] h-16 bg-white/80 backdrop-blur-xl rounded-full flex items-center justify-around px-4 shadow-[0_10px_30px_rgba(0,0,0,0.1)] z-[60] border border-white/50">
+                            <button onClick={() => { setActiveTab('calendar'); setSelectedStampChild(null); }} className={`flex flex-col items-center gap-0.5 transition-all ${activeTab === 'calendar' ? 'text-indigo-600 scale-110' : 'text-slate-300'}`}><LucideIcon name="calendar" size={20} /><span className="text-[7px] font-black uppercase tracking-tighter">Calendar</span></button>
+                            <button onClick={() => { setActiveTab('todo'); setSelectedStampChild(null); }} className={`flex flex-col items-center gap-0.5 transition-all ${activeTab === 'todo' ? 'text-indigo-600 scale-110' : 'text-slate-300'}`}><LucideIcon name="users" size={20} /><span className="text-[7px] font-black uppercase tracking-tighter">Todo</span></button>
+                            <button onClick={() => setIsEventModalOpen(true)} className="w-12 h-12 bg-indigo-500 rounded-full flex items-center justify-center text-white -mt-10 shadow-lg shadow-indigo-500/40 border-4 border-white active:scale-90 transition-all"><LucideIcon name="plus" size={24} /></button>
+                            <button onClick={() => { setActiveTab('stamp'); setSelectedStampChild(null); }} className={`flex flex-col items-center gap-0.5 transition-all ${activeTab === 'stamp' ? 'text-amber-500 scale-110' : 'text-slate-300'}`}><LucideIcon name="award" size={20} /><span className="text-[7px] font-black uppercase tracking-tighter">Stamp</span></button>
+                        </nav>
+                    )}
+
+                    {isEventModalOpen && (
+                        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-end z-[100]">
+                            <div className="bg-white w-full rounded-t-[3.5rem] p-8 space-y-6 animate-in slide-in-from-bottom duration-300 max-h-[90vh] overflow-y-auto no-scrollbar shadow-2xl">
+                                <div className="flex justify-between items-center"><h3 className="text-xl font-black text-slate-800">새 일정 만들기</h3><button onClick={() => setIsEventModalOpen(false)} className="p-3 bg-slate-100 rounded-full text-slate-400"><LucideIcon name="x" size={18} /></button></div>
+                                <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 ml-1">내용</label><input id="evTitle" placeholder="어떤 일정이 있나요?" className="w-full p-5 bg-slate-50 rounded-2xl outline-none font-bold border border-transparent focus:border-indigo-100" /></div>
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 ml-1">시작</label><input id="evStartDate" type="date" defaultValue={selectedDate} className="w-full p-4 bg-slate-50 rounded-2xl text-xs font-bold border-none" /></div>
+                                    <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 ml-1">종료</label><input id="evEndDate" type="date" defaultValue={selectedDate} className="w-full p-4 bg-slate-50 rounded-2xl text-xs font-bold border-none" /></div>
+                                </div>
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black text-slate-400 ml-1">아이콘 태그</label>
+                                    <div className="grid grid-cols-3 gap-2">{EVENT_TAGS.map(t => (<button key={t.id} onClick={() => { document.querySelectorAll('.tag-btn').forEach(b => b.classList.remove('ring-2', 'ring-indigo-500', 'bg-white')); document.getElementById(`tag-${t.id}`).classList.add('ring-2', 'ring-indigo-500', 'bg-white'); document.getElementById('evTag').value = t.id; }} id={`tag-${t.id}`} className="tag-btn flex flex-col items-center gap-1 p-3 bg-slate-50 rounded-2xl border border-slate-200 transition-all"><span className="text-xl">{t.icon}</span><span className="text-[9px] font-black text-slate-500">{t.label}</span></button>))}</div>
+                                    <input type="hidden" id="evTag" defaultValue="none" />
+                                </div>
+                                <button onClick={async () => { const title = document.getElementById('evTitle').value; const sDate = document.getElementById('evStartDate').value; const eDate = document.getElementById('evEndDate').value; const tag = document.getElementById('evTag').value; if(title && user) { await window.fb.addDoc(window.fb.collection(window.db, 'artifacts', window.appId, 'public', 'data', 'events'), { title, startDate: sDate, endDate: eDate, tag, createdAt: window.fb.Timestamp.now(), userId: user.uid }); setIsEventModalOpen(false); } }} className="w-full py-5 bg-indigo-600 text-white rounded-[2rem] font-black text-md shadow-lg shadow-indigo-600/20 active:scale-[0.98] transition-all">저장하기</button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
